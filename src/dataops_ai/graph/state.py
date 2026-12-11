@@ -1,0 +1,49 @@
+# ==========================================
+# SECTION 1: IMPORTS & TYPING SETUP
+# ==========================================
+# Import Annotated and operator for reducer-based list merging
+import operator
+from typing import Annotated, Any, TypedDict
+
+
+# ==========================================
+# SECTION 2: SHARED LANGGRAPH STATE MODEL
+# ==========================================
+# Define typed state shared across nodes in the initial Phase 1 graph
+class IncidentGraphState(TypedDict, total=False):
+    # Unique identifier for the incident being investigated
+    incident_id: str
+    # Unique identifier for the workflow run
+    workflow_id: str
+    # Logical data pipeline identifier
+    pipeline_id: str
+    # Airflow DAG identifier
+    dag_id: str
+    # Airflow DAG run identifier
+    run_id: str
+    # Failed task identifier
+    task_id: str
+    # Categorized failure mode string
+    failure_type: str
+    # Incident severity classification
+    severity: str
+    # Initial error message or failure summary
+    error_message: str
+    # Current incident lifecycle status
+    incident_status: str
+    # Current workflow execution status
+    workflow_status: str
+    # Name of the latest active or completed graph node
+    current_node: str
+    # Ordered list of investigation tasks planned
+    investigation_plan: list[str]
+    # Collected evidence items appended across nodes
+    evidence_registry: Annotated[list[dict[str, Any]], operator.add]
+    # Structured RCA output serialized from RCAReport
+    root_cause: dict[str, Any] | None
+    # Confidence score associated with the diagnosis
+    root_cause_confidence: float | None
+    # Final status once the initial graph completes
+    final_status: str | None
+    # Recorded errors or warnings encountered during execution
+    error_history: Annotated[list[str], operator.add]

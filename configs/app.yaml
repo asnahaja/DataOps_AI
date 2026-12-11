@@ -1,0 +1,37 @@
+# ==========================================
+# SECTION 1: SERVICE & WORKSPACE SETTINGS
+# ==========================================
+# Define application name and workspace paths
+app:
+  # Application identifier used in logs and metadata
+  name: "dataops-ai"
+  # Project root directory on D drive
+  workspace_root: "D:/Projects/DataOps-AI"
+  # Directory for runtime log files
+  logs_dir: "D:/Projects/DataOps-AI/logs"
+
+# ==========================================
+# SECTION 2: LLM & INFERENCE DEFAULTS
+# ==========================================
+# Configure default LLM provider, timeouts, and retries
+llm:
+  # Default provider for local/offline runs without API costs
+  default_provider: "mock"
+  # Default local Ollama model name
+  default_ollama_model: "qwen2.5:3b"
+  # Local Ollama HTTP endpoint
+  ollama_base_url: "http://127.0.0.1:11434"
+  # Request timeout in seconds for model calls
+  timeout_seconds: 30.0
+  # Maximum retry attempts on transient errors
+  max_retries: 2
+
+# ==========================================
+# SECTION 3: WORKFLOW & SAFETY DEFAULTS
+# ==========================================
+# Configure initial LangGraph workflow and RCA thresholds
+workflow:
+  # Minimum confidence required before moving past RCA without re-check
+  min_rca_confidence: 0.70
+  # Maximum re-investigation loops to prevent infinite cycles
+  max_investigation_loops: 2

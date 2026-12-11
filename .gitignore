@@ -1,0 +1,36 @@
+# Virtual environments & Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local data, models, sandboxes & artifacts
+data/raw/
+data/processed/
+data/synthetic/
+data/sandbox/
+data/benchmark/
+*.duckdb
+*.duckdb.wal
+*.sqlite
+*.sqlite3
+
+# Logs & runtime state
+logs/
+*.log
+.DS_Store
+Thumbs.db
