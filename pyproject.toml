@@ -1,0 +1,58 @@
+# ==========================================
+# SECTION 1: BUILD SYSTEM CONFIGURATION
+# ==========================================
+#command Define setuptools and wheel as the package build backend
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+# ==========================================
+# SECTION 2: CORE PROJECT METADATA & DEPS
+# ==========================================
+#command Set package identity, Python floor, and lean Phase 1 runtime dependencies
+[project]
+name = "dataops-ai"
+version = "0.1.0"
+description = "Autonomous Data Infrastructure Reliability & Governance Platform"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    #command Multi-agent stateful workflow orchestration
+    "langgraph>=0.2.0",
+    #command Typed data validation and structured schemas
+    "pydantic>=2.9.0",
+    #command Environment and YAML settings management
+    "pydantic-settings>=2.5.0",
+    #command YAML configuration file parsing
+    "pyyaml>=6.0.2",
+    #command Backend REST API and webhook framework
+    "fastapi>=0.115.0",
+    #command ASGI web server to run FastAPI locally
+    "uvicorn[standard]>=0.30.0",
+    #command Async HTTP client for Ollama and cloud LLM APIs
+    "httpx>=0.27.0",
+]
+
+# ==========================================
+# SECTION 3: OPTIONAL DEV & TEST DEPENDENCIES
+# ==========================================
+#command Define pytest packages installed only when using .[dev]
+[project.optional-dependencies]
+dev = [
+    #command Core Python test runner
+    "pytest>=8.3.0",
+    #command Async test support for FastAPI and LangGraph nodes
+    "pytest-asyncio>=0.24.0",
+]
+
+# ==========================================
+# SECTION 4: PACKAGE DISCOVERY & PYTEST PATHS
+# ==========================================
+#command Tell setuptools to discover the dataops_ai package inside src/
+[tool.setuptools.packages.find]
+where = ["src"]
+
+#command Configure pytest to find tests in tests/ and resolve imports from src/
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
