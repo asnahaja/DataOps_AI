@@ -9,7 +9,7 @@ build-backend = "setuptools.build_meta"
 # ==========================================
 # SECTION 2: CORE PROJECT METADATA & DEPS
 # ==========================================
-# Set package identity, Python floor, and lean Phase 1 runtime dependencies
+# Set package identity, Python floor, and Phase 1 + Phase 2 dependencies
 [project]
 name = "dataops-ai"
 version = "0.1.0"
@@ -31,6 +31,10 @@ dependencies = [
     "uvicorn[standard]>=0.30.0",
     # Async HTTP client for Ollama and cloud LLM APIs
     "httpx>=0.27.0",
+    # Embedded analytical SQL engine for deterministic sandbox dry-runs
+    "duckdb>=1.1.0",
+    # PostgreSQL driver for operational state and audit persistence
+    "psycopg[binary]>=3.2.0",
 ]
 
 # ==========================================

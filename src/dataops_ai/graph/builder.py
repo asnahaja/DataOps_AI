@@ -3,7 +3,7 @@
 # ==========================================
 # Import uuid for generating unique workflow IDs
 import uuid
-# Import Path for checking local log or workspace files
+# Import Path for checking local log or dataset files
 from pathlib import Path
 # Import Any for state dictionaries and metadata
 from typing import Any
@@ -16,6 +16,7 @@ from dataops_ai.core.config import settings
 from dataops_ai.core.llm_provider import LLMRequest
 from dataops_ai.core.llm_registry import get_llm_provider
 from dataops_ai.core.logging import get_logger
+from dataops_ai.graph.quality_nodes import run_sandbox_quality_check_node
 from dataops_ai.graph.state import IncidentGraphState
 from dataops_ai.schemas.incident import EvidenceItem, RCAReport
 
@@ -59,20 +60,21 @@ def inspect_incident_context(
 
 
 # ==========================================
-# SECTION 3: GRAPH NODES & WORKFLOW BUILDER
+# SECTION 3: GRAPH NODES & WORKFLOW BUILDERS
 # ==========================================
 # Initialize investigation plan and workflow metadata
 def _plan_node(state: IncidentGraphState) -> dict[str, Any]:
     # Generate workflow_id if not already supplied
     workflow_id = state.get("workflow_id") or f"WF-{uuid.uuid4().hex[:10]}"
-    # Build concise initial investigation plan
-    plan = [
-        "inspect_incident_context",
-        "synthesize_initial_rca",
-    ]
+    # Build investigation plan including deterministic sandbox check when dataset is provided
+    plan = ["inspect_incident_context"]
+    if state.get("dataset_path"):
+        plan.append("sandbox_quality_check")
+    plan.append("synthesize_rca")
+
     # Log plan creation with incident and workflow context
     logger.info(
-        "Initialized initial investigation plan",
+        "Initialized investigation plan",
         extra={
             "event_type": "workflow_plan",
             "incident_id": state.get("incident_id"),
@@ -90,7 +92,7 @@ def _plan_node(state: IncidentGraphState) -> dict[str, Any]:
     }
 
 
-# Run first real investigation tool and append structured evidence
+# Run initial investigation tool and append structured evidence
 def _investigate_node(state: IncidentGraphState) -> dict[str, Any]:
     # Invoke typed investigation tool on incident fields
     evidence = inspect_incident_context(
@@ -106,22 +108,50 @@ def _investigate_node(state: IncidentGraphState) -> dict[str, Any]:
     }
 
 
-# Synthesize structured RCA report using configured LLM provider
+# Run DuckDB sandbox quality check when dataset_path is present in state
+def _quality_node(state: IncidentGraphState) -> dict[str, Any]:
+    dataset_path = state.get("dataset_path")
+    if not dataset_path:
+        return {"current_node": "sandbox_quality_check"}
+    return run_sandbox_quality_check_node(
+        state=state,
+        dataset_path=str(dataset_path),
+        table_name=str(state.get("sandbox_table_name") or "orders_incident_check"),
+    )
+
+
+# Route conditionally to sandbox_quality_check if dataset_path is provided, else synthesize_rca
+def _route_after_context(state: IncidentGraphState) -> str:
+    if state.get("dataset_path"):
+        return "sandbox_quality_check"
+    return "synthesize_rca"
+
+
+# Synthesize structured RCA report using configured LLM provider and collected evidence
 def _rca_node(state: IncidentGraphState) -> dict[str, Any]:
-    # Resolve configured LLM provider (mock by default in Phase 1)
+    # Resolve configured LLM provider (mock by default)
     provider = get_llm_provider()
-    # Build prompt summarizing incident and collected evidence IDs
-    evidence_ids = [item.get("evidence_id", "") for item in state.get("evidence_registry", [])]
+    # Collect evidence IDs and quality summaries from evidence_registry
+    evidence_items = state.get("evidence_registry", [])
+    evidence_ids = [item.get("evidence_id", "") for item in evidence_items]
+    quality_summaries = [
+        item.get("structured_payload")
+        for item in evidence_items
+        if item.get("source_type") == "quality"
+    ]
+
+    # Build prompt summarizing incident, collected evidence IDs, and quality metrics
     prompt = (
         f"Incident: {state.get('incident_id')} | DAG: {state.get('dag_id')} | "
         f"Task: {state.get('task_id')} | Failure: {state.get('failure_type')} | "
-        f"Error: {state.get('error_message')} | Evidence IDs: {evidence_ids}"
+        f"Error: {state.get('error_message')} | Evidence IDs: {evidence_ids} | "
+        f"Quality Findings: {quality_summaries}"
     )
     # Request schema-validated RCAReport from provider
     llm_resp = provider.generate(
         LLMRequest(
             prompt=prompt,
-            system_prompt="You are a DataOps reliability RCA assistant. Return concise structured RCA.",
+            system_prompt="You are a DataOps reliability RCA assistant. Return concise structured RCA grounded in evidence IDs.",
             response_schema=RCAReport,
             metadata={"incident_id": state.get("incident_id"), "agent_name": "rca_agent"},
         )
@@ -134,10 +164,10 @@ def _rca_node(state: IncidentGraphState) -> dict[str, Any]:
         supporting_evidence_ids=evidence_ids,
         contradicting_evidence_ids=[],
         explanation=llm_resp.content,
-        recommended_next_steps=["Run detailed quality and lineage checks in Phase 2/3"],
+        recommended_next_steps=["Inspect deterministic quality findings and dry-run remediation in DuckDB"],
     ).model_dump(mode="json")
 
-    # Return RCA results and mark workflow completed for Phase 1
+    # Return RCA results and mark workflow completed
     return {
         "root_cause": rca_dict,
         "root_cause_confidence": float(rca_dict.get("confidence", 0.0)),
@@ -148,25 +178,49 @@ def _rca_node(state: IncidentGraphState) -> dict[str, Any]:
     }
 
 
-# Assemble and compile the initial LangGraph StateGraph
+# Assemble and compile the LangGraph StateGraph with optional DuckDB quality branch
 def build_graph():
     # Create graph builder bound to IncidentGraphState
     graph = StateGraph(IncidentGraphState)
-    # Register Phase 1 nodes
+    # Register workflow nodes
     graph.add_node("plan_investigation", _plan_node)
     graph.add_node("investigate_context", _investigate_node)
+    graph.add_node("sandbox_quality_check", _quality_node)
     graph.add_node("synthesize_rca", _rca_node)
-    # Connect start -> plan -> investigate -> rca -> end
+
+    # Connect start -> plan -> investigate -> conditional quality check -> rca -> end
     graph.add_edge(START, "plan_investigation")
     graph.add_edge("plan_investigation", "investigate_context")
-    graph.add_edge("investigate_context", "synthesize_rca")
+    graph.add_conditional_edges(
+        "investigate_context",
+        _route_after_context,
+        {
+            "sandbox_quality_check": "sandbox_quality_check",
+            "synthesize_rca": "synthesize_rca",
+        },
+    )
+    graph.add_edge("sandbox_quality_check", "synthesize_rca")
     graph.add_edge("synthesize_rca", END)
+
     # Compile runnable graph object
     return graph.compile()
 
 
-# Helper to execute the initial graph from an incident dictionary
+# Helper to execute the workflow from an incident dictionary
 def run_initial_workflow(incident_data: dict[str, Any]) -> dict[str, Any]:
-    # Build compiled graph and invoke with initial incident state
     compiled = build_graph()
     return compiled.invoke(incident_data)
+
+
+# Convenience helper to run RCA with a sample dataset loaded into DuckDBSandbox
+def run_quality_rca_workflow(
+    incident_data: dict[str, Any],
+    dataset_path: str | Path,
+    table_name: str = "orders_incident_check",
+) -> dict[str, Any]:
+    payload = {
+        **incident_data,
+        "dataset_path": str(dataset_path),
+        "sandbox_table_name": table_name,
+    }
+    return run_initial_workflow(payload)

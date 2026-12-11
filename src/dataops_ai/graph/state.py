@@ -9,7 +9,7 @@ from typing import Annotated, Any, TypedDict
 # ==========================================
 # SECTION 2: SHARED LANGGRAPH STATE MODEL
 # ==========================================
-# Define typed state shared across nodes in the initial Phase 1 graph
+# Define typed state shared across nodes in the graph
 class IncidentGraphState(TypedDict, total=False):
     # Unique identifier for the incident being investigated
     incident_id: str
@@ -29,6 +29,10 @@ class IncidentGraphState(TypedDict, total=False):
     severity: str
     # Initial error message or failure summary
     error_message: str
+    # Optional CSV/data file path for deterministic DuckDB sandbox checks
+    dataset_path: str | None
+    # Optional target table name inside DuckDBSandbox
+    sandbox_table_name: str | None
     # Current incident lifecycle status
     incident_status: str
     # Current workflow execution status
@@ -43,7 +47,7 @@ class IncidentGraphState(TypedDict, total=False):
     root_cause: dict[str, Any] | None
     # Confidence score associated with the diagnosis
     root_cause_confidence: float | None
-    # Final status once the initial graph completes
+    # Final status once the graph completes
     final_status: str | None
     # Recorded errors or warnings encountered during execution
     error_history: Annotated[list[str], operator.add]
