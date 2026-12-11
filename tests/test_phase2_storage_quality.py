@@ -106,7 +106,7 @@ def test_quality_rca_workflow_end_to_end(tmp_path: Path) -> None:
     )
 
     assert result["workflow_status"] == "COMPLETED"
-    assert result["final_status"] == "RCA_READY"
-    assert len(result["evidence_registry"]) == 2
-    assert result["evidence_registry"][1]["source_type"] == "quality"
-    assert result["evidence_registry"][1]["structured_payload"]["duplicate_rows"] == 1
+    assert result["final_status"] == "RCA_VERIFIED"
+    assert len(result["evidence_registry"]) == 3
+    assert result["evidence_registry"][2]["source_type"] == "quality"
+    assert result["evidence_registry"][2]["structured_payload"]["duplicate_rows"] == 1

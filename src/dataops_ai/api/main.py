@@ -1,79 +1,114 @@
 # ==========================================
-# SECTION 1: IMPORTS & APP SETUP
+# SECTION 1: IMPORTS & FASTAPI APP SETUP
 # ==========================================
 # Import uuid for generating incident IDs when omitted
 import uuid
-# Import Any for JSON response dictionaries
+# Import Any for in-memory incident state tracking
 from typing import Any
 
-# Import FastAPI for building the backend service
-from fastapi import FastAPI
+# Import FastAPI and HTTPException for REST endpoints
+from fastapi import FastAPI, HTTPException
+# Import BaseModel and Field for remediation approval payload
+from pydantic import BaseModel, Field
 
-# Import settings, structured logging, and Phase 1 graph runner
+# Import settings, logger, graph runner, remediation executor, and schemas
 from dataops_ai.core.config import settings
-from dataops_ai.core.logging import configure_logging, get_logger
+from dataops_ai.core.logging import get_logger
 from dataops_ai.graph.builder import run_initial_workflow
+from dataops_ai.graph.remediation_planner import execute_approved_remediation
 from dataops_ai.schemas.incident import IncidentCreateRequest
 
-# Initialize module logger for FastAPI endpoints
+# Initialize module logger
 logger = get_logger(__name__)
 
+# Keep lightweight in-memory store of workflow runs for local API testing
+INCIDENT_RUN_STORE: dict[str, dict[str, Any]] = {}
+
 
 # ==========================================
-# SECTION 2: APPLICATION FACTORY & ROUTES
+# SECTION 2: API REQUEST SCHEMAS
 # ==========================================
-# Build and configure the FastAPI application instance
+# Define request body for human-in-the-loop remediation approval
+class RemediationApprovalRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    approved: bool = Field(..., description="True to approve and execute in sandbox, False to reject")
+    operator_id: str = Field(..., min_length=1, description="Identifier of the approving operator")
+    notes: str | None = Field(default=None, description="Optional operator review note")
+
+
+# ==========================================
+# SECTION 3: APP FACTORY & ENDPOINTS
+# ==========================================
+# Build and configure FastAPI application instance
 def create_app() -> FastAPI:
-    # Initialize structured logging once when creating the app
-    configure_logging()
-    # Instantiate FastAPI app with metadata from settings
     application = FastAPI(
-        title=settings.app.name,
-        version="0.1.0",
-        description="DataOps AI local API for health checks and initial incident workflow runs",
+        title="DataOps AI Reliability & Governance API",
+        version="0.4.0",
     )
 
-    # Register liveness/readiness health endpoint
+    # Return service health and active configuration metadata
     @application.get("/health")
-    def health() -> dict[str, Any]:
-        # Return basic service and active provider status
+    def health_check() -> dict[str, str]:
         return {
             "status": "ok",
             "service": settings.app.name,
-            "environment": settings.app_env,
-            "llm_provider": settings.llm_provider,
+            "llm_provider": settings.llm.default_provider,
         }
 
-    # Register initial Phase 1 incident workflow trigger endpoint
+    # Trigger investigation, lineage trace, RCA, Critic review, and remediation plan
     @application.post("/api/v1/incidents/analyze")
-    def analyze_incident(payload: IncidentCreateRequest) -> dict[str, Any]:
-        # Generate a traceable incident ID for this run
-        incident_id = f"INC-{uuid.uuid4().hex[:8].upper()}"
-        # Execute initial LangGraph investigation workflow
-        state_result = run_initial_workflow(
-            {
-                "incident_id": incident_id,
-                "pipeline_id": payload.pipeline_id,
-                "dag_id": payload.dag_id,
-                "run_id": payload.run_id,
-                "task_id": payload.task_id,
-                "failure_type": payload.failure_type,
-                "severity": payload.severity,
-                "error_message": payload.error_message,
-            }
-        )
-        # Return incident ID and workflow outputs
-        return {
+    def analyze_incident(request: IncidentCreateRequest) -> dict[str, Any]:
+        incident_id = request.incident_id or f"INC-{uuid.uuid4().hex[:8].upper()}"
+        payload = {
+            **request.model_dump(mode="json"),
             "incident_id": incident_id,
-            "workflow_id": state_result.get("workflow_id"),
-            "workflow_status": state_result.get("workflow_status"),
-            "final_status": state_result.get("final_status"),
-            "root_cause": state_result.get("root_cause"),
         }
+        result = run_initial_workflow(payload)
+        INCIDENT_RUN_STORE[incident_id] = result
+        return result
 
-    # Return configured FastAPI app
+    # Approve or reject a pending remediation plan for an analyzed incident
+    @application.post("/api/v1/incidents/{incident_id}/remediate/approve")
+    def approve_remediation(incident_id: str, decision: RemediationApprovalRequest) -> dict[str, Any]:
+        state = INCIDENT_RUN_STORE.get(incident_id)
+        if not state:
+            raise HTTPException(status_code=404, detail=f"Incident '{incident_id}' not found")
+
+        plan = state.get("remediation_plan")
+        if not plan:
+            raise HTTPException(status_code=400, detail="No remediation plan available for this incident")
+
+        if not decision.approved:
+            updated = {
+                **state,
+                "approval_status": "REJECTED",
+                "workflow_status": "COMPLETED",
+                "final_status": "REMEDIATION_REJECTED",
+                "remediation_result": {
+                    "status": "REJECTED_BY_OPERATOR",
+                    "operator_id": decision.operator_id,
+                    "notes": decision.notes,
+                },
+            }
+            INCIDENT_RUN_STORE[incident_id] = updated
+            logger.info(
+                f"Operator '{decision.operator_id}' rejected remediation for '{incident_id}'",
+                extra={"event_type": "remediation_rejected", "incident_id": incident_id},
+            )
+            return updated
+
+        exec_updates = execute_approved_remediation(state, plan)
+        updated = {
+            **state,
+            **exec_updates,
+            "approved_by_operator": True,
+        }
+        INCIDENT_RUN_STORE[incident_id] = updated
+        return updated
+
     return application
 
 
-# Create module-level ASGI app object for uvicorn
+# Module-level FastAPI app instance used by uvicorn and tests
 app = create_app()

@@ -33,6 +33,8 @@ class IncidentGraphState(TypedDict, total=False):
     dataset_path: str | None
     # Optional target table name inside DuckDBSandbox
     sandbox_table_name: str | None
+    # Explicit operator approval flag for remediation execution
+    approved_by_operator: bool
     # Current incident lifecycle status
     incident_status: str
     # Current workflow execution status
@@ -47,6 +49,18 @@ class IncidentGraphState(TypedDict, total=False):
     root_cause: dict[str, Any] | None
     # Confidence score associated with the diagnosis
     root_cause_confidence: float | None
+    # Number of critic-triggered investigation loops executed
+    investigation_loops: int
+    # Whether the critic approved the synthesized RCA
+    critic_approved: bool
+    # Actionable critic feedback or escalation reason
+    critic_feedback: str | None
+    # Proposed remediation plan dictionary
+    remediation_plan: dict[str, Any] | None
+    # Approval gate status (PENDING_APPROVAL, APPROVED, etc.)
+    approval_status: str | None
+    # Execution output from sandbox remediation template
+    remediation_result: dict[str, Any] | None
     # Final status once the graph completes
     final_status: str | None
     # Recorded errors or warnings encountered during execution

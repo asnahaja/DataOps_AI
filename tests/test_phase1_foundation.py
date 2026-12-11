@@ -92,10 +92,10 @@ def test_initial_langgraph_workflow() -> None:
             "error_message": "Null rate exceeded threshold",
         }
     )
-    # Confirm evidence collection and RCA completion
+    # Confirm evidence collection and Critic-verified RCA completion
     assert result["workflow_status"] == "COMPLETED"
-    assert result["final_status"] == "RCA_READY"
-    assert len(result["evidence_registry"]) == 1
+    assert result["final_status"] == "RCA_VERIFIED"
+    assert len(result["evidence_registry"]) == 2
     assert result["root_cause"]["confidence"] >= 0.70
 
 
@@ -125,5 +125,5 @@ def test_fastapi_health_and_analyze() -> None:
     assert analyze_resp.status_code == 200
     body = analyze_resp.json()
     assert body["workflow_status"] == "COMPLETED"
-    assert body["final_status"] == "RCA_READY"
+    assert body["final_status"] == "RCA_VERIFIED"
     assert "root_cause" in body
