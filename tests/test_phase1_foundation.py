@@ -77,7 +77,7 @@ def test_mock_llm_provider_structured_rca() -> None:
 # ==========================================
 # SECTION 4: LANGGRAPH & FASTAPI END-TO-END TESTS
 # ==========================================
-# Verify initial LangGraph workflow runs end-to-end and collects evidence
+# Verify initial LangGraph workflow runs end-to-end and pauses for HITL approval
 def test_initial_langgraph_workflow() -> None:
     # Execute initial graph with minimal incident input
     result = run_initial_workflow(
@@ -92,9 +92,10 @@ def test_initial_langgraph_workflow() -> None:
             "error_message": "Null rate exceeded threshold",
         }
     )
-    # Confirm evidence collection and Critic-verified RCA completion
-    assert result["workflow_status"] == "COMPLETED"
-    assert result["final_status"] == "RCA_VERIFIED"
+    # Confirm evidence collection, Critic approval, and HITL approval pause
+    assert result["critic_approved"] is True
+    assert result["workflow_status"] == "AWAITING_APPROVAL"
+    assert result["final_status"] == "AWAITING_APPROVAL"
     assert len(result["evidence_registry"]) == 2
     assert result["root_cause"]["confidence"] >= 0.70
 
@@ -124,6 +125,7 @@ def test_fastapi_health_and_analyze() -> None:
     )
     assert analyze_resp.status_code == 200
     body = analyze_resp.json()
+    assert body["critic_approved"] is True
     assert body["workflow_status"] == "COMPLETED"
-    assert body["final_status"] == "RCA_VERIFIED"
+    assert body["final_status"] == "AWAITING_APPROVAL"
     assert "root_cause" in body

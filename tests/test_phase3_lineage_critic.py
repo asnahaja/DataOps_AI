@@ -27,9 +27,9 @@ def test_lineage_trace_and_critic_approval() -> None:
         }
     )
 
-    assert result["workflow_status"] == "COMPLETED"
-    assert result["final_status"] == "RCA_VERIFIED"
     assert result["critic_approved"] is True
+    assert result["workflow_status"] == "COMPLETED"
+    assert result["final_status"] == "AWAITING_APPROVAL"
     assert len(result["evidence_registry"]) == 2
 
     lineage_ev = result["evidence_registry"][1]
@@ -55,8 +55,8 @@ def test_full_phase3_workflow_with_quality_dataset(tmp_path: Path) -> None:
         table_name="orders_p3_nulls",
     )
 
-    assert result["final_status"] == "RCA_VERIFIED"
     assert result["critic_approved"] is True
+    assert result["final_status"] == "AWAITING_APPROVAL"
     assert len(result["evidence_registry"]) == 3
     source_types = {item["source_type"] for item in result["evidence_registry"]}
     assert source_types == {"pipeline", "lineage", "quality"}

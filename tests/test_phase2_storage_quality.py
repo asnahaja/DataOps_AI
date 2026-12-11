@@ -87,7 +87,7 @@ def test_approved_remediation_templates_and_guardrails(tmp_path: Path) -> None:
 # ==========================================
 # SECTION 3: END-TO-END QUALITY RCA WORKFLOW TEST
 # ==========================================
-# Verify LangGraph quality workflow collects both context and DuckDB quality evidence
+# Verify LangGraph quality workflow collects context, lineage, and quality evidence
 def test_quality_rca_workflow_end_to_end(tmp_path: Path) -> None:
     datasets = generate_sample_datasets(raw_dir=tmp_path / "raw")
     result = run_quality_rca_workflow(
@@ -105,8 +105,9 @@ def test_quality_rca_workflow_end_to_end(tmp_path: Path) -> None:
         table_name="orders_e2e_dups",
     )
 
-    assert result["workflow_status"] == "COMPLETED"
-    assert result["final_status"] == "RCA_VERIFIED"
+    assert result["critic_approved"] is True
+    assert result["workflow_status"] == "AWAITING_APPROVAL"
+    assert result["final_status"] == "AWAITING_APPROVAL"
     assert len(result["evidence_registry"]) == 3
     assert result["evidence_registry"][2]["source_type"] == "quality"
     assert result["evidence_registry"][2]["structured_payload"]["duplicate_rows"] == 1

@@ -1,0 +1,45 @@
+# ==========================================
+# SECTION 1: LIGHTWEIGHT LOCAL SERVICES
+# ==========================================
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: dataops-ai-postgres
+    environment:
+      POSTGRES_USER: dataops
+      POSTGRES_PASSWORD: dataops_local_password
+      POSTGRES_DB: dataops_ai
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dataops -d dataops_ai"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  dataops-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dataops-ai-api
+    environment:
+      DATABASE_URL: postgresql://dataops:dataops_local_password@postgres:5432/dataops_ai
+      LLM_DEFAULT_PROVIDER: mock
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 1G

@@ -69,7 +69,6 @@ def test_fastapi_hitl_rejection_flow() -> None:
     analyze_resp = client.post(
         "/api/v1/incidents/analyze",
         json={
-            "incident_id": "INC-P4-API-01",
             "pipeline_id": "orders_pipeline",
             "dag_id": "orders_daily",
             "run_id": "run_2026_12_11",
@@ -80,10 +79,12 @@ def test_fastapi_hitl_rejection_flow() -> None:
         },
     )
     assert analyze_resp.status_code == 200
-    assert analyze_resp.json()["final_status"] == "AWAITING_APPROVAL"
+    created_body = analyze_resp.json()
+    assert created_body["final_status"] == "AWAITING_APPROVAL"
+    incident_id = created_body["incident_id"]
 
     reject_resp = client.post(
-        "/api/v1/incidents/INC-P4-API-01/remediate/approve",
+        f"/api/v1/incidents/{incident_id}/remediate/approve",
         json={
             "approved": False,
             "operator_id": "oncall_engineer_1",
