@@ -7,6 +7,7 @@ from pathlib import Path
 
 # Import TestClient for FastAPI observability and full API approval tests
 from fastapi.testclient import TestClient
+from prometheus_client.parser import text_string_to_metric_families
 
 # Import FastAPI app
 from dataops_ai.api.main import app
@@ -59,9 +60,13 @@ def test_metrics_and_incident_listing_endpoints() -> None:
 
     metrics_resp = client.get("/metrics")
     assert metrics_resp.status_code == 200
-    metrics = metrics_resp.json()
-    assert metrics["incidents_analyzed_total"] >= 1
-    assert metrics["remediations_approved_total"] >= 1
+    metric_values = {
+        sample.name: sample.value
+        for family in text_string_to_metric_families(metrics_resp.text)
+        for sample in family.samples
+    }
+    assert metric_values["dataops_incidents_analyzed_total"] >= 1
+    assert metric_values["dataops_remediations_approved_total"] >= 1
 
     list_resp = client.get("/api/v1/incidents")
     assert list_resp.status_code == 200

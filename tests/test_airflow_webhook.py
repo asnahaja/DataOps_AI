@@ -1,4 +1,4 @@
-﻿from copy import deepcopy
+from copy import deepcopy
 
 import pytest
 from fastapi.testclient import TestClient
@@ -217,14 +217,10 @@ def webhook_environment(monkeypatch):
     )
 
     monkeypatch.setattr(main, "INCIDENT_RUN_STORE", {})
-    monkeypatch.setattr(
-        main,
-        "SERVICE_METRICS",
-        {
-            **main.SERVICE_METRICS,
-            "incidents_analyzed_total": 0,
-        },
-    )
+    main.INCIDENTS_ANALYZED._value.set(0)
+    main.REMEDIATIONS_APPROVED._value.set(0)
+    main.REMEDIATIONS_REJECTED._value.set(0)
+    main.ACTIVE_INCIDENTS.set(0)
 
     return {
         "store": store,
