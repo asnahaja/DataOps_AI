@@ -19,7 +19,9 @@ build/
 *.key
 
 # Local data, models, sandboxes & artifacts
-data/raw/
+# Curated sample datasets — keep CSV files in Git
+data/raw/*
+!data/raw/*.csv
 data/processed/
 data/synthetic/
 data/sandbox/
@@ -29,8 +31,20 @@ data/benchmark/
 *.sqlite
 *.sqlite3
 
+# Local PostgreSQL database files — never commit
+data/postgres/
+
 # Logs & runtime state
 logs/
 *.log
 .DS_Store
 Thumbs.db
+# dbt local credentials and generated artifacts
+dbt_project/profiles.yml
+dbt_project/target/
+dbt_project/dbt_packages/
+dbt_project/logs/
+
+# Airflow runtime files
+airflow/logs/
+airflow/plugins/__pycache__/

@@ -1,0 +1,4 @@
+order_id,customer_id,amount,currency,order_date
+ORD-3001,CUST-01,150.00,USD,2026-12-11
+ORD-3001,CUST-01,150.00,USD,2026-12-11
+ORD-3002,CUST-02,60.00,USD,2026-12-11

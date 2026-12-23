@@ -1,0 +1,63 @@
+{
+  "id": null,
+  "uid": "dataops-ai-overview",
+  "title": "DataOps AI - Operational Overview",
+  "tags": ["dataops-ai", "reliability", "monitoring"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Incidents Analyzed / sec",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {
+          "expr": "rate(dataops_incidents_analyzed_total[5m])",
+          "legendFormat": "Incidents analyzed",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Active Incidents in Memory",
+      "type": "stat",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {
+          "expr": "dataops_active_incidents_in_memory",
+          "legendFormat": "Active incidents",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Remediation Decisions / sec",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {
+          "expr": "rate(dataops_remediations_approved_total[5m])",
+          "legendFormat": "Approved",
+          "refId": "A"
+        },
+        {
+          "expr": "rate(dataops_remediations_rejected_total[5m])",
+          "legendFormat": "Rejected",
+          "refId": "B"
+        }
+      ]
+    }
+  ]
+}

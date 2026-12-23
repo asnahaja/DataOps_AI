@@ -1,0 +1,66 @@
+﻿version: 2
+
+models:
+  - name: stg_incidents
+    description: Clean staging representation of operational incidents.
+    columns:
+      - name: incident_id
+        data_tests:
+          - unique
+          - not_null
+      - name: pipeline_id
+        data_tests:
+          - not_null
+      - name: dag_id
+        data_tests:
+          - not_null
+      - name: created_at
+        data_tests:
+          - not_null
+
+  - name: stg_incident_evidence
+    description: Clean staging representation of incident evidence.
+    columns:
+      - name: evidence_id
+        data_tests:
+          - unique
+          - not_null
+      - name: incident_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_incidents')
+                field: incident_id
+
+  - name: stg_audit_events
+    description: Clean staging representation of audit events.
+    columns:
+      - name: audit_id
+        data_tests:
+          - unique
+          - not_null
+      - name: incident_id
+        data_tests:
+          - not_null
+
+  - name: stg_approval_decisions
+    description: Clean staging representation of approval decisions.
+    columns:
+      - name: decision_id
+        data_tests:
+          - unique
+          - not_null
+      - name: incident_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_incidents')
+                field: incident_id
+      - name: plan_hash
+        data_tests:
+          - not_null
+      - name: approved
+        data_tests:
+          - not_null

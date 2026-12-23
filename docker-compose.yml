@@ -1,20 +1,17 @@
-# ==========================================
-# SECTION 1: LIGHTWEIGHT LOCAL SERVICES
-# ==========================================
-services:
+﻿services:
   postgres:
     image: postgres:16-alpine
     container_name: dataops-ai-postgres
     environment:
-      POSTGRES_USER: dataops
-      POSTGRES_PASSWORD: dataops_local_password
-      POSTGRES_DB: dataops_ai
+      POSTGRES_USER: ${POSTGRES_USER:-dataops}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-dataops_ai}
     ports:
       - "5432:5432"
     volumes:
       - ./data/postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U dataops -d dataops_ai"]
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -23,14 +20,29 @@ services:
         limits:
           memory: 512M
 
+  db-migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dataops-ai-migrate
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD_URLENCODED}@postgres:5432/${POSTGRES_DB}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   dataops-api:
     build:
       context: .
       dockerfile: Dockerfile
     container_name: dataops-ai-api
     environment:
-      DATABASE_URL: postgresql://dataops:dataops_local_password@postgres:5432/dataops_ai
-      LLM_DEFAULT_PROVIDER: mock
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD_URLENCODED}@postgres:5432/${POSTGRES_DB}
+      LANGGRAPH_CHECKPOINT_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD_URLENCODED}@postgres:5432/${POSTGRES_DB}
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      AIRFLOW_WEBHOOK_SECRET: ${AIRFLOW_WEBHOOK_SECRET:?Set AIRFLOW_WEBHOOK_SECRET in .env}
     ports:
       - "8000:8000"
     volumes:
@@ -39,7 +51,66 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
     deploy:
       resources:
         limits:
           memory: 1G
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: dataops-ai-frontend
+    environment:
+      NODE_ENV: production
+      DATAOPS_API_URL: http://dataops-api:8000/api/v1/incidents
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - dataops-api
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: dataops-ai-prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=7d"
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      - dataops-api
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: dataops-ai-grafana
+    ports:
+      - "127.0.0.1:3001:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+volumes:
+  prometheus_data:
+  grafana_data:

@@ -1,0 +1,27 @@
+
+services:
+  airflow:
+    image: apache/airflow:3.4.1-python3.12
+    container_name: dataops-ai-airflow
+    command: standalone
+    restart: unless-stopped
+
+    ports:
+      - "8080:8080"
+
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
+
+      AIRFLOW_API_URL: ${AIRFLOW_API_URL:-http://host.docker.internal:8000}
+      AIRFLOW_WEBHOOK_SECRET: ${AIRFLOW_WEBHOOK_SECRET:?Set AIRFLOW_WEBHOOK_SECRET in .env}
+
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./logs:/opt/airflow/logs
+      - ./plugins:/opt/airflow/plugins
+
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    mem_limit: 2g

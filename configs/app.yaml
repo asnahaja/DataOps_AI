@@ -3,12 +3,9 @@
 # ==========================================
 # Define application name and workspace paths
 app:
-  # Application identifier used in logs and metadata
   name: "dataops-ai"
-  # Project root directory on D drive
-  workspace_root: "D:/Projects/DataOps-AI"
-  # Directory for runtime log files
-  logs_dir: "D:/Projects/DataOps-AI/logs"
+  workspace_root: "."
+  logs_dir: "logs"
 
 # ==========================================
 # SECTION 2: LLM & INFERENCE DEFAULTS

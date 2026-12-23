@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 # Import FastAPI app, LLMResponse, workflow runner, and sample dataset generator
 from dataops_ai.api.main import app
+from dataops_ai.api.main import INCIDENT_RUN_STORE
 from dataops_ai.core.llm_provider import LLMResponse
 from dataops_ai.graph.builder import run_initial_workflow, run_quality_rca_workflow
 from dataops_ai.storage.sample_datasets import generate_sample_datasets
@@ -43,8 +44,8 @@ def test_remediation_pauses_then_executes_with_operator_approval(tmp_path: Path)
     assert pending["remediation_plan"]["template_name"] == "deduplicate_by_key"
     assert pending.get("remediation_result") is None
 
-    # Run with approved_by_operator=True -> executes template safely in DuckDB sandbox
-    approved = run_quality_rca_workflow(
+    # Supplying the old approval flag must NOT bypass human approval
+    pending_execution = run_quality_rca_workflow(
         incident_data={
             "incident_id": "INC-P4-EXEC",
             "pipeline_id": "orders_pipeline",
@@ -59,16 +60,46 @@ def test_remediation_pauses_then_executes_with_operator_approval(tmp_path: Path)
         dataset_path=datasets["duplicates"],
         table_name="orders_p4_exec",
     )
+
+    assert pending_execution["final_status"] == "AWAITING_APPROVAL"
+    assert pending_execution["approval_status"] == "PENDING_APPROVAL"
+    assert pending_execution.get("remediation_result") is None
+
+    # Register the pending workflow result and approve through the API
+    INCIDENT_RUN_STORE["INC-P4-EXEC"] = pending_execution
+    client = TestClient(app)
+
+    response = client.post(
+        "/api/v1/incidents/INC-P4-EXEC/remediate/approve",
+        json={
+            "approved": True,
+            "operator_id": "test_operator_1",
+            "notes": "Approved after reviewing the remediation plan",
+            "plan_hash": pending_execution["plan_hash"],
+        },
+    )
+
+    assert response.status_code == 200
+    approved = response.json()
+
     assert approved["final_status"] == "REMEDIATED_IN_SANDBOX"
     assert approved["approval_status"] == "APPROVED"
+    assert approved["approval_record"]["operator_id"] == "test_operator_1"
     assert approved["remediation_result"]["before_row_count"] == 3
     assert approved["remediation_result"]["after_row_count"] == 2
 
+    assert approved["remediation_result"]["verification"]["verified"] is True
+    assert (
+        approved["remediation_result"]["verification"]["check"]
+        == "no_duplicate_keys"
+    )
 
-# Verify null_spike remediation template fills missing numeric values in sandbox when approved
+
+
 def test_null_spike_approved_remediation_in_sandbox(tmp_path: Path) -> None:
     datasets = generate_sample_datasets(raw_dir=tmp_path / "raw")
-    approved = run_quality_rca_workflow(
+
+    pending = run_quality_rca_workflow(
         incident_data={
             "incident_id": "INC-P4-NULL-EXEC",
             "pipeline_id": "orders_pipeline",
@@ -83,9 +114,44 @@ def test_null_spike_approved_remediation_in_sandbox(tmp_path: Path) -> None:
         dataset_path=datasets["null_spike"],
         table_name="orders_p4_null_exec",
     )
+
+    # The workflow must pause even if the old bypass flag is supplied
+    assert pending["final_status"] == "AWAITING_APPROVAL"
+    assert pending["approval_status"] == "PENDING_APPROVAL"
+    assert pending.get("remediation_result") is None
+
+    # Approve through the API
+    INCIDENT_RUN_STORE["INC-P4-NULL-EXEC"] = pending
+
+    client = TestClient(app)
+    response = client.post(
+        "/api/v1/incidents/INC-P4-NULL-EXEC/remediate/approve",
+        json={
+            "approved": True,
+            "operator_id": "test_operator_2",
+            "notes": "Approved null remediation in sandbox",
+            "plan_hash": pending["plan_hash"],
+        },
+    )
+
+    assert response.status_code == 200
+
+    approved = response.json()
+
     assert approved["final_status"] == "REMEDIATED_IN_SANDBOX"
-    assert approved["remediation_plan"]["template_name"] == "fill_numeric_null_with_zero"
+    assert approved["approval_status"] == "APPROVED"
+    assert approved["remediation_plan"]["template_name"] == (
+        "fill_numeric_null_with_zero"
+    )
     assert approved["remediation_result"]["status"] == "SANDBOX_APPLIED"
+
+    assert approved["remediation_result"]["verification"]["verified"] is True
+    assert (
+        approved["remediation_result"]["verification"]["check"]
+        == "target_column_has_no_nulls"
+    )
+    assert approved["remediation_result"]["verification"]["nulls_remaining"] == 0
+
 
 
 # Verify Critic retries up to max_investigation_loops and escalates weak confidence cleanly
@@ -155,9 +221,96 @@ def test_fastapi_hitl_rejection_flow() -> None:
             "approved": False,
             "operator_id": "oncall_engineer_1",
             "notes": "Upstream backfill already scheduled",
+            "plan_hash": created_body["plan_hash"],
         },
     )
     assert reject_resp.status_code == 200
     body = reject_resp.json()
     assert body["approval_status"] == "REJECTED"
     assert body["final_status"] == "REMEDIATION_REJECTED"
+
+
+
+def test_sandbox_rejects_missing_remediation_column(tmp_path: Path) -> None:
+    from dataops_ai.storage.duckdb_sandbox import DuckDBSandbox
+
+    sandbox = DuckDBSandbox(db_path=tmp_path / "safety.duckdb")
+
+    sandbox.load_file_to_table(
+        generate_sample_datasets(raw_dir=tmp_path / "raw")["duplicates"],
+        "safety_orders",
+    )
+
+    try:
+        sandbox.run_approved_remediation_template(
+            "deduplicate_by_key",
+            "safety_orders",
+            {"key_column": "missing_column"},
+        )
+        assert False, "Expected missing column validation to fail"
+    except ValueError as exc:
+        assert "does not exist" in str(exc)
+
+
+def test_sandbox_rejects_non_numeric_null_fill(tmp_path: Path) -> None:
+    from dataops_ai.storage.duckdb_sandbox import DuckDBSandbox
+    import duckdb
+
+    db_path = tmp_path / "safety.duckdb"
+    sandbox = DuckDBSandbox(db_path=db_path)
+
+    with duckdb.connect(str(db_path)) as conn:
+        conn.execute(
+            """
+            CREATE TABLE safety_orders AS
+            SELECT * FROM (
+                VALUES ('ORD-1', NULL::VARCHAR),
+                       ('ORD-2', 'valid')
+            ) AS t(order_id, status)
+            """
+        )
+
+    try:
+        sandbox.run_approved_remediation_template(
+            "fill_numeric_null_with_zero",
+            "safety_orders",
+            {"target_column": "status"},
+        )
+        assert False, "Expected non-numeric column validation to fail"
+    except ValueError as exc:
+        assert "not numeric" in str(exc)
+
+
+def test_sandbox_rolls_back_failed_remediation(tmp_path: Path) -> None:
+    from dataops_ai.storage.duckdb_sandbox import DuckDBSandbox
+    import duckdb
+
+    db_path = tmp_path / "rollback.duckdb"
+    sandbox = DuckDBSandbox(db_path=db_path)
+
+    with duckdb.connect(str(db_path)) as conn:
+        conn.execute(
+            """
+            CREATE TABLE rollback_orders AS
+            SELECT * FROM (
+                VALUES (1, 100), (1, 200), (2, 300)
+            ) AS t(order_id, amount)
+            """
+        )
+
+    try:
+        sandbox.run_approved_remediation_template(
+            "deduplicate_by_key",
+            "rollback_orders",
+            {"key_column": "missing_key"},
+        )
+        assert False, "Expected remediation to fail"
+    except ValueError:
+        pass
+
+    with duckdb.connect(str(db_path)) as conn:
+        row_count = conn.execute(
+            "SELECT COUNT(*) FROM rollback_orders"
+        ).fetchone()[0]
+
+    assert row_count == 3

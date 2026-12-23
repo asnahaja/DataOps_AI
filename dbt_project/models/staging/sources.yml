@@ -1,0 +1,19 @@
+﻿version: 2
+
+sources:
+  - name: operational
+    description: Existing PostgreSQL operational records managed by DataOps AI.
+    schema: public
+
+    tables:
+      - name: incidents
+        description: Pipeline incident records.
+
+      - name: incident_evidence
+        description: Structured evidence collected for incidents.
+
+      - name: audit_events
+        description: Workflow and governance audit events.
+
+      - name: approval_decisions
+        description: Durable human approval decisions.

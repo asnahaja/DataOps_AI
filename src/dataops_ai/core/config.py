@@ -18,13 +18,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # SECTION 2: NESTED CONFIG SECTION MODELS
 # ==========================================
 # Define application and directory settings model
+# Define application and directory settings model
 class AppSection(BaseModel):
     # Service name used across logs and telemetry
     name: str = "dataops-ai"
-    # Project root path on D drive
-    workspace_root: str = "D:/Projects/DataOps-AI"
-    # Log file directory path
-    logs_dir: str = "D:/Projects/DataOps-AI/logs"
+    # Project root, resolved relative to the application working directory
+    workspace_root: str = "."
+    # Runtime log directory, resolved relative to the application working directory
+    logs_dir: str = "logs"
 
 
 # Define LLM inference, timeout, and retry settings model
@@ -71,6 +72,20 @@ class Settings(BaseSettings):
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
     # Path to YAML configuration file
     app_config_path: str = Field(default="configs/app.yaml", alias="APP_CONFIG_PATH")
+
+    # PostgreSQL connection URL for operational data and audit storage
+    database_url: str | None = Field(default=None, alias="DATABASE_URL")
+    # Shared secret used to authenticate Airflow failure webhooks
+    airflow_webhook_secret: str | None = Field(
+        default=None,
+        alias="AIRFLOW_WEBHOOK_SECRET",
+    )
+
+    # Dedicated PostgreSQL connection URL for LangGraph checkpoints
+    langgraph_checkpoint_database_url: str | None = Field(
+        default=None,
+        alias="LANGGRAPH_CHECKPOINT_DATABASE_URL",
+    )
 
     # Active LLM provider override from environment
     llm_provider: str | None = Field(default=None, alias="LLM_PROVIDER")
@@ -130,6 +145,9 @@ class Settings(BaseSettings):
             app=app_cfg,
             llm=llm_cfg,
             workflow=wf_cfg,
+            database_url=base.database_url,
+            airflow_webhook_secret=base.airflow_webhook_secret,
+            langgraph_checkpoint_database_url=base.langgraph_checkpoint_database_url,
         )
 
 

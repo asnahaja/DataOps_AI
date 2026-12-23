@@ -1,0 +1,49 @@
+version: 2
+
+models:
+  - name: mart_incident_overview
+    description: Incident-level analytical model combining incident, evidence, audit, approval, and lifecycle timing data.
+    columns:
+      - name: incident_id
+        data_tests:
+          - unique
+          - not_null
+      - name: pipeline_id
+        data_tests:
+          - not_null
+      - name: evidence_count
+        data_tests:
+          - not_null
+      - name: audit_event_count
+        data_tests:
+          - not_null
+      - name: approval_decision_count
+        data_tests:
+          - not_null
+      - name: incident_age_minutes
+        description: Elapsed minutes between incident creation and the current dbt build timestamp.
+        data_tests:
+          - not_null
+      - name: incident_update_span_minutes
+        description: Elapsed minutes between incident creation and its latest recorded update.
+        data_tests:
+          - not_null
+
+  - name: mart_pipeline_reliability
+    description: Pipeline-level incident, severity, governance, and lifecycle reliability metrics.
+    columns:
+      - name: pipeline_id
+        data_tests:
+          - not_null
+      - name: dag_id
+        data_tests:
+          - not_null
+      - name: total_incidents
+        data_tests:
+          - not_null
+      - name: average_incident_age_minutes
+        data_tests:
+          - not_null
+      - name: average_incident_update_span_minutes
+        data_tests:
+          - not_null

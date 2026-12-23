@@ -29,12 +29,18 @@ class IncidentGraphState(TypedDict, total=False):
     severity: str
     # Initial error message or failure summary
     error_message: str
+    # Original Airflow task execution metadata
+    metadata: dict[str, Any]
+    # Original Airflow event timestamp
+    occurred_at: str | None
     # Optional CSV/data file path for deterministic DuckDB sandbox checks
     dataset_path: str | None
     # Optional target table name inside DuckDBSandbox
     sandbox_table_name: str | None
-    # Explicit operator approval flag for remediation execution
-    approved_by_operator: bool
+    # Recorded human approval decision and operator details
+    approval_record: dict[str, Any] | None
+    # Timestamp when the approval decision was recorded
+    approved_at: str | None
     # Current incident lifecycle status
     incident_status: str
     # Current workflow execution status
@@ -65,3 +71,10 @@ class IncidentGraphState(TypedDict, total=False):
     final_status: str | None
     # Recorded errors or warnings encountered during execution
     error_history: Annotated[list[str], operator.add]
+    # NetworkX lineage impact analysis for the current incident
+    lineage_impact: dict[str, Any]
+    # Downstream assets potentially affected by the failed DAG
+    affected_assets: list[str]
+    thread_id: str
+    plan_id: str
+    plan_hash: str

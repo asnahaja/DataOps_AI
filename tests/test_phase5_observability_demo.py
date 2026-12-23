@@ -51,6 +51,7 @@ def test_metrics_and_incident_listing_endpoints() -> None:
             "approved": True,
             "operator_id": "lead_dataops_eng",
             "notes": "Approved manual quarantine plan",
+            "plan_hash": analyze_resp.json()["plan_hash"],
         },
     )
     assert approve_resp.status_code == 200
